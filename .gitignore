@@ -9,3 +9,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+
+# Generated poster exports and temporary authoring/build files stay local.
+/output/
+/tmp/

@@ -1,147 +1,174 @@
-# Operations and agent handoff
+# Buddy Minus code handoff
 
-Last updated: 2026-11-17. Read `AGENTS.md` for project rules and
-`tools/README.md` for full commands. Check live Git status and remotes before
-working; this document is a handoff snapshot, not a substitute for inspection.
+Last updated: 2026-12-02. Read `AGENTS.md` before working. This handoff describes
+source and the last verified hardware state, not the state of currently attached
+USB devices. `CHANGELOG.md` retains the development history.
 
-## Current baseline
+## Current outcome
 
-- Standalone `src/lora_test.cpp` / `lora_test` environment checks the RFM96W
-  at 433 MHz with HUZZAH32 labeled SPI pins (MOSI18/MISO19/SCK5),
-  RST27, CS33 and G0 on GPIO15 (corrected to match the CAD reference). It listens
-  and sends typed serial messages on Enter (maximum 255 bytes); `t` + Enter
-  sends a numbered test packet. Oversized lines are rejected without transmission.
-  See `tools/LORA_TEST.md`.
-  PlatformIO build and upload passed; the 2026-11-17 startup check failed radio
-  initialization. RF communication and G0 wiring remain unverified. Existing firmware
-  entry points, packet contract, and default build environment are unchanged.
+Combined LoRa gloves on the repaired Feather board 1 and ESP32 Lite support
+sensor acquisition, bidirectional oxygen SOS and optical manual SOS. Both gloves
+have the same role: sense, send, receive and buzz. Original ESP-NOW sender,
+receiver and standalone heart-rate firmware remain separate entry points.
 
-- Vibration control now runs only on the observer receiver. Move the module IN
-  to receiver GPIO27, VCC to the supported receiver supply, and GND to common
-  receiver ground while powered off. Upload both firmwares to remove the old
-  sender behavior and enable receiver alerts. Sender upload succeeded on a replacement
-  board on 2026-11-17; receiver alert behavior still needs hardware verification.
-- The receiver default threshold is now 98% for testing: valid SpO2 below 98%
-  keeps the alarm ON continuously. At or above 98% turns it OFF. No re-arm or
-  cooldown is required. Invalid/no-contact input turns it OFF.
-  Receiver packet age over two seconds cancels output; packet arrival time is not
-  sensor acquisition time. The five-second link-loss message remains serial-only.
-- Previous motor bench testing was on the sender setup. Receiver motor wiring,
-  live threshold transitions, and packet-loss behavior need hardware verification.
-- Acquisition and optional logging are the current focus; prediction is deferred.
-- The sender uses matched red/IR FIFO reads and prints its processed sample-pair
-  rate on USB. Expected rate is approximately 25 pairs per second. The receiver
-  does not receive this diagnostic through the existing packet format.
-- The FIFO fix built successfully and user-run hardware checks showed improved
-  resting BPM agreement. This is not clinical validation or a validation of SpO2
-  accuracy. Repeated reference comparisons remain outstanding.
-- No 20-second settling stage or additional smoothing has been implemented.
-  The temporary I2C scanner was removed and is not part of this baseline.
+- Coordinated pressing tests succeeded Feather-to-Lite and Lite-to-Feather.
+  Logs showed matching manual events, buddy buzzer output, acknowledgements,
+  release and return to READY. The user confirmed audible responses both ways
+  and the reverse buzzer stopping afterward.
+- Earlier labelled synthetic 97% -> 98% hardware checks verified oxygen SOS and
+  recovery in both directions, including the six-on/ten-rest policy and audible
+  response. These establish pipeline behavior, not oxygen-estimation accuracy.
+- Last agent-verified uploads were normal `glove_feather1` and `glove_lite`.
+  Cleanup disabled runtime alerts and released both serial ports. A reset enables
+  alerts again. Compile-time silent profiles are a different, persistent lock.
+- No new hardware upload or sensing session was performed for this handoff/push.
 
-## Sender upload on 2026-11-17
+## Architecture and source map
 
-- Built and uploaded the existing sender firmware successfully to a replacement
-  USB-connected ESP32. The uploader verified the written flash and reset the board.
-- No firmware source change was made. A brief serial check returned no output;
-  sensor acquisition and wireless packet delivery remain unverified. With the
-  optical sensor absent, this firmware stops during sensor initialization.
+| Component | Role |
+| --- | --- |
+| `platformio.ini` | Board-specific normal, bench, silent and isolated-test builds; legacy profiles preserved. |
+| `src/glove.cpp` | Nonblocking application scheduler, LoRa RX/TX, event/ACK delivery, console and buzzer output. |
+| `src/glove_sensor.cpp` | Matched MAX30102 red/IR acquisition, original Maxim estimates, contact/dropout handling and optical press input. |
+| `include/glove/Pins.h`, `Config.h` | Board wiring/identity and configurable timing/experimental threshold. |
+| `include/glove/Protocol.h`, `Peer.h` | Versioned packet validation, identity/session/sequence/event handling, duplicates and stale data. |
+| `include/glove/Delivery.h` | Prioritized pending messages, matching ACKs and bounded retries with jitter. |
+| `include/glove/Alarm.h` | Oxygen confirmation and buddy alarm/feedback timing. |
+| `include/glove/Input.h` | Stable-baseline learning, immediate press-onset confirmation, release latch and button fallback. |
+| `include/glove/HeartQuality.h` | Additional HR diagnostics; rejection gate is opt-in, not normal firmware behavior. |
+| `include/glove/LinkQuality.h` | Experimental nearby/boundary calibration and weak-link reminder. |
+| `src/glove_buzzer_test.cpp`, `src/lora_test.cpp` | Separate isolated hardware tests that replace selected-board firmware. |
+| `tools/record.py`, `press_view.py`, `glove_control.py`, `check_sensor.py` | Laptop viewing/recording, quiet press display, commands and coordinated sensor checks. |
+| `tools/simulate_gloves.py`, `radio_model.py` | Labelled host pipeline simulation and propagation/timestamp research. |
+| `test/`, `test/glove_fakes/` | Protocol, scheduler, sensor, input, buzzer, serial-tool and Make command checks. |
 
-## LoRa upload on 2026-11-17
+Full wiring and command details: `tools/GLOVE.md` and `tools/README.md`.
+Synthetic test assumptions and sources: `tools/PIPELINE_TESTING.md`.
 
-- Uploaded the existing `lora_test` firmware to the replacement ESP32 and verified
-  flash success. This board now runs the standalone radio test.
-- After reset, startup printed `FAIL: radio initialization. Check power, ground,
-  SPI and reset wiring.` The radio did not initialize over SPI; RF transmission
-  and reception remain unverified. No test message was transmitted.
-- Check powered-off wiring against `tools/LORA_TEST.md` before retrying.
+## Hardware and wiring
 
-## CAD pin correction on 2026-11-17
+| Function | Repaired Feather board 1 | ESP32 Lite |
+| --- | --- | --- |
+| Node / buddy ID | 1 / 2 | 2 / 1 |
+| Radio SCK | GPIO26 / A0 (repaired connection) | GPIO18 |
+| Radio MOSI / MISO | GPIO18 / GPIO19 | GPIO23 / GPIO19 |
+| Radio CS / reset / G0 | GPIO33 / GPIO27 / GPIO25 | GPIO33 / GPIO27 / GPIO25 |
+| Sensor SDA / SCL | GPIO23 / GPIO22 | GPIO16 / GPIO17 |
+| Active buzzer input | GPIO32 | GPIO32 |
+| Optional SOS button | GPIO14 to ground, internal pull-up | GPIO14 to ground, internal pull-up |
 
-- Corrected standalone lora_test G0/DIO0 from GPIO12 to GPIO15 and updated its
-  startup pin listing and wiring guide to match the CAD reference.
-- PlatformIO lora_test build passed after correction; Git whitespace checks passed.
-- The corrected GPIO15 firmware uploaded successfully to the replacement ESP32,
-  with flash verification. Startup confirmed G0=15 but still reported radio
-  initialization failure. No test message was transmitted; RF remains unverified.
+Attach 433 MHz antennas before RF operation. Identify live USB ports with
+`make ports`; port names do not identify firmware roles automatically. Close the
+existing viewer normally; never kill an unknown recorder. Repaired Feather radio
+wiring differs from the older standalone CAD profile.
 
-## Board identification and upload workflow
+## Runtime policies
 
-The sender is the ESP32 physically wired to the sensor, often powered by a
-battery. The receiver is the separate ESP32 normally connected to the computer.
-Uploading sender firmware to the receiver causes it to search for an absent
-wired sensor. That error alone does not establish a fault in the remote sensor.
+### Measurements and oxygen SOS
 
-1. Stop the serial monitor or recorder normally.
-2. Connect the intended board by USB. If ports are ambiguous, connect one board
-   at a time and run `make ports`; never infer role from an old port name.
-3. Use one of the explicit upload commands:
+The default HR output uses the original Maxim calculator, retaining contact,
+library-validity and 30-220 BPM checks. Extra quality analysis is diagnostic-only
+unless an explicit comparison build enables `BUDDY_GLOVE_HR_QUALITY_GATE`.
+SpO2 calculation, HR calculation and manual-gesture learning are distinct paths.
+Invalid/stale estimates remain unavailable. Sensor recovery retries do not block
+radio/button processing.
 
-   ```sh
-   make upload-sender PORT=<sender-port>
-   make upload-receiver PORT=<receiver-port>
-   ```
+The experimental threshold is 98%. Two consecutive fresh valid estimates below
+it confirm low oxygen; two at or above it confirm recovery. HR validity does not
+gate oxygen SOS. The buddy buzzes six seconds, rests ten and repeats while low
+status is fresh. A stale interval silences the output without inventing recovery
+or restarting the same event's cycle phase. Oxygen recovery does not cancel a
+separate manual SOS. This fixed rule tests the delivery pipeline; no personalized
+prediction model is integrated from the separate Buddy+ analysis project.
 
-4. Confirm upload success, then view or record from the chosen port. Sender output
-   says `Sender ready` and `Packet`; receiver output says `Receiver ready` and
-   `Received`. Verify the sample-rate field directly on the sender when testing
-   sampling changes.
+### Manual pressing SOS
 
-These commands build and upload the current checkout. An explicit port is
-required, but the commands cannot detect the physical board role. They do not
-update a battery-powered sender through its receiver. `PIO` can override the
-PlatformIO executable; otherwise the Makefile selects its usual home installation
-when present and falls back to PATH. View/record commands do not flash firmware.
+Manual optical SOS uses confirmed onset, not tap counts or a timed hold. Stable
+resting contact is learned with independent startup-quality checks. A causal
+three-sample median detects a relative deviation of either polarity; a candidate
+freezes the pre-press reference and the next supported sample confirms one SOS.
+Release must be observed before rearming, including across resets/contact loss.
+A received manual event requests one six-second buddy buzz. Duplicate packets do
+not restart it. The optional GPIO14 debounced held-button fallback has host checks;
+its physical wiring/operator validation remains separate.
 
-## Verification and limitations
+`make press-view PORT=<port>` shows learning, READY, detected press and release
+without physiology/radio clutter. It requests fresh learning but does not record
+or enable alerts. Close any other port owner first. `make console PORT=<port>`
+allows `debug on`, `press-reset`, `status`, `sos`, `cancel`, `alerts off/on`.
+Normal output is compact HR/SpO2/SOS. Closing a viewer does not silence firmware.
 
-- Local main integration (2026-11-17): all seven recorder tests and synthetic
-  alarm policy tests passed. All five PlatformIO environments built successfully.
-  The existing MAX3010x I2C_BUFFER_LENGTH warning remains. No hardware was flashed
-  during integration; receiver alarm and LoRa RF validation remain pending.
-- Continuous-alarm update (2026-11-05): receiver and vibration_test builds and
-  updated host policy tests passed. Tests cover sustained low output beyond five
-  seconds, contact return without re-arming, recovery, and invalid inputs. The
-  standalone bench test explicitly invalidates its input after five seconds so
-  it remains bounded. No upload or hardware validation of this update was done.
-- Receiver-only move: sender and receiver builds passed; host policy tests passed
-  with a compatible SDK. Existing library I2C_BUFFER_LENGTH warning remains.
-  No upload was performed; receiver-side motor and dropout tests remain pending.
-- Pre-push verification on 2026-11-04: sender, receiver, and vibration_test builds
-  passed, as did host policy tests with a compatible SDK. No hardware was flashed.
-- External-data analysis is local under ignored `data/external/`; no prediction
-  model or revised alert policy from that analysis has been integrated.
-- Vibration policy: sender build passed; synthetic policy tests passed using an
-  installed compatible macOS SDK override. The default host SDK initially failed
-  at link time due to an unsupported architecture in its system-library stubs.
-  Tests cover threshold boundaries, duration, re-arming, invalid input, threshold
-  updates, and timer rollover. The `vibration_test` firmware produced labelled
-  synthetic ON/OFF messages and the user confirmed physical vibration and stop.
-  Normal sender output also showed expected sampling and motor OFF for unavailable
-  and above-threshold estimates. Physiological accuracy and vibration interference
-  with optical sensing remain unvalidated.
-- Upload shortcuts were checked with a simulated uploader: both environments,
-  rejection of a missing port before invocation, arguments with spaces, and
-  propagation of upload failure passed. No board was flashed by these checks.
-- On 2026-11-03, all seven recording transport/file-integrity tests passed.
-- Firmware source and packet format are unchanged by the upload-shortcut work.
-  The sender upload shortcut has now been used successfully on hardware.
-- Receiver recovery: the separate receiver was found running sender firmware.
-  After verifying its identity, receiver firmware was uploaded successfully and
-  consecutive wireless packets arrived from the breadboard sender. This verified
-  communication with no finger present, not a live threshold-triggered motor pulse.
-- Preserve original serial bytes and unavailable readings. A stable estimate and
-  an expected processing rate alone do not prove physiological accuracy.
+### Radio and reminders
 
-## Repository and local data
+54-byte versioned packets carry IDs, sessions, sequences, event reasons, ages,
+flags and checksum. ACKs/retries, duplicate suppression and session retirement
+are handled in firmware. The DIO0 ISR only sets a flag; SPI runs in the main loop
+rather than the installed LoRa library's callback ISR. Sender and receiver must
+both run compatible combined profiles.
 
-Local `main` now includes Luke's `origin/main` through `4266ee7` (standalone
-LoRa tests) and the pending continuous receiver alarm changes. `origin` points
-to Luke's repository and `fork` to the personal fork. Local `main` still tracks
-`fork/main`; check the intended destination before any future authorized push.
-This integration targets Luke's main for the authorized push. `data-logging` remains at
-`169009c`. Local recordings and machine configuration remain ignored.
+Sensor-unavailable, link-loss, radio-error and unconfirmed-delivery faults are
+printout-only. The separate calibrated weak-link reminder uses two short pulses,
+repeated three times, with cooldown. RSSI/SNR describes relative link quality;
+uptime, RxDone and ACK timing do not measure distance or RF time-of-flight.
 
-Recordings live under ignored `data/raw_records/`. Local troubleshooting notes
-live under ignored `data/knowledge_base/`; they may be absent on another computer.
-Do not publish their contents or force-add data. The tracked handoff contains
-only the operational workflow; local files need separate backups.
+## Reproduce and operate
+
+```sh
+make setup
+make ports
+make test
+make test-glove
+make test-pipeline
+make build-glove
+make upload-all FEATHER_PORT=<feather-port> LITE_PORT=<lite-port>
+make console PORT=<chosen-port>
+make press-view PORT=<chosen-port>
+```
+
+For hardware-independent simulation, `make test-pipeline` requires a C++ compiler.
+If macOS SDK linking fails, select an installed compatible SDK using `SDKROOT`;
+see `tools/README.md`. `PIO=/path/to/pio` and `UV=/path/to/uv` override executable
+selection without storing machine-specific paths in the project.
+
+Synthetic console inputs such as `sim 97`, `sim 98`, `sim invalid`, `sim off`,
+dropped ACKs and buzzer-load controls exist only in explicit `_bench` profiles.
+Injection is labelled in output and packet flags; normal profiles reject synthetic
+packets. `_silent` profiles inherit bench commands but compile GPIO32 locked LOW.
+Sensor-only, radio-only and buzzer-only tests replace firmware: restore the desired
+combined profile explicitly afterward. Do not induce desaturation to test alarms.
+
+Viewing saves nothing. Recording is separate and explicit:
+`make record PORT=<port> NAME=<name> SOURCE=<label> DURATION=60`.
+Recordings preserve exact bytes and metadata under ignored `data/raw_records/`.
+
+## Verification and remaining limitations
+
+Current software check results for this push are recorded in `CHANGELOG.md`.
+Hardware successes above were observed in earlier coordinated sessions; host
+simulation and fresh builds are not new physical validation.
+
+- Earlier light-contact changes caused false optical SOS events. Later successful
+  deliberate presses establish function, not a measured false-positive rate.
+  Keep manual recognition separate from unchanged physiological estimation.
+- Feather has intermittently returned all-zero radio registers or timed out.
+  Replugging through the same adapter restored operation in one investigation;
+  adapter/power/contact/module cause remains unresolved. Retries can delay ACKs;
+  no bounded hand-to-buddy latency or sustained delivery rate is established.
+- Neither stable displayed SpO2 nor synthetic recovery validates physiological
+  accuracy. Secure skin contact, motion robustness and synchronized reference
+  evaluation remain necessary research work.
+- The user reports pool communication across 25 m with both radios about 5 m
+  underwater, and a dishwashing-glove water barrier. These are team-reported
+  preliminary conditions, not an agent-run controlled range, depth, sealing or
+  packet-loss validation. No waterproof rating is established.
+- Physical distance-boundary calibration, underwater ranging and richer gesture
+  input remain separate future work. No accurate metre conversion is implemented.
+
+## Git and handoff
+
+The authorized destination is Luke's `origin/main`; `fork` is the personal remote.
+Check current remotes and fetch before future integration. Do not force-push.
+Only commit/push when requested. The current request authorizes committing and
+pushing this combined firmware, tests, tools and documentation to `origin/main`.
+Generated poster output/build assets, recordings, datasets, caches and local
+configuration remain excluded. Keep the separate Buddy+ analysis folder separate.

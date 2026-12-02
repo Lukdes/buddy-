@@ -2,13 +2,23 @@
 #include <SPI.h>
 #include <LoRa.h>
 
-// Standalone RFM96W test, using the HUZZAH32 Feather's labeled SPI pins.
+// Select the wiring profile through the PlatformIO environment.
 constexpr int radioReset = 27;
 constexpr int radioCs = 33;
-constexpr int radioMosi = 18;
 constexpr int radioMiso = 19;
+#ifdef BUDDY_LORA_LITE
+constexpr int radioMosi = 23;
+constexpr int radioSck = 18;
+constexpr int radioDio0 = 25;
+#elif defined(BUDDY_LORA_FEATHER1)
+constexpr int radioMosi = 18;
+constexpr int radioSck = 26; // Board 1 replacement for the failed SCK pad.
+constexpr int radioDio0 = 25;
+#else
+constexpr int radioMosi = 18;
 constexpr int radioSck = 5;
-constexpr int radioDio0 = 15; // G0 wiring in the CAD reference.
+constexpr int radioDio0 = 15; // Feather CAD wiring.
+#endif
 uint32_t packetNumber = 0;
 uint8_t message[255];
 size_t messageLength = 0;
@@ -36,10 +46,13 @@ void sendMessage() {
 }
 
 void setup() {
+  digitalWrite(32, LOW);
+  pinMode(32, OUTPUT);
   Serial.begin(115200);
   delay(1000);
   Serial.println("RFM96W standalone test: 433 MHz");
-  Serial.println("RST=27 CS=33 MOSI=18 MISO=19 SCK=5 G0=15");
+  Serial.printf("RST=%d CS=%d MOSI=%d MISO=%d SCK=%d G0=%d\n",
+      radioReset, radioCs, radioMosi, radioMiso, radioSck, radioDio0);
   SPI.begin(radioSck, radioMiso, radioMosi, radioCs);
   LoRa.setPins(radioCs, radioReset, radioDio0);
   if (!LoRa.begin(433E6)) {

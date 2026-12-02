@@ -33,6 +33,40 @@ inducing dangerous desaturation or blackout.
   compatible when an approved change affects that contract.
 - `tools/record.py` is the separate laptop serial viewer/recorder. See
   `tools/README.md` for its interface and recording guarantees.
+- `src/glove.cpp` and `src/glove_sensor.cpp` are the separate, experimental
+  combined LoRa glove firmware for `glove_lite` and `glove_feather1`. Both gloves
+  acquire measurements and can alert their buddy through GPIO32 buzzers.
+  `include/glove/` owns this versioned protocol and timing logic. See
+  `tools/GLOVE.md` for board wiring, synthetic bench builds, and verification.
+  The receiver-only motor rule above applies to the original ESP-NOW firmware.
+- Both LoRa gloves have the same functional role: sensing, sending, receiving and
+  buzzing. Use Feather/Lite board names for their combined upload commands.
+  `upload-sender` and `upload-receiver` remain the older ESP-NOW commands.
+  Normal glove output is compact HR/SpO2/SOS; `debug on` restores diagnostics and
+  the latest retained error. Invalid or stale estimates must remain unavailable.
+  Isolated sensor/radio/buzzer tests replace the selected board's firmware;
+  restore normal combined profiles explicitly after such a test.
+  Sensor-unavailable, lost-link, radio-error and unconfirmed-delivery faults are
+  printout-only: do not add audible technical-fault reminders. Preserve SOS
+  patterns and the separate calibrated weak-link/separation reminder.
+- Combined glove firmware uses the original Maxim BPM calculator by default,
+  retaining contact, library-validity and 30–220 BPM checks. The added HR quality
+  analysis is diagnostic-only unless explicitly enabled for a comparison build;
+  do not silently restore its rejection gate in normal/bench firmware. HR mode
+  must not change SpO2 estimation, oxygen SOS, radio or buzzer behavior.
+- While the user is away, the current authorization covers synthetic host
+  pipeline tests and propagation research, not hardware calibration. Keep
+  synthetic estimates/channel distances labelled. SX127x uptime/RxDone/ACK
+  timestamps must not be presented as measured time-of-flight or distance.
+- Optical manual SOS triggers on confirmed press onset, not a timed hold or tap
+  count. Process incoming samples causally, freeze the pre-press reference on a
+  candidate, and queue one SOS after a brief noise confirmation. Require observed
+  release before rearming; reset/contact loss must not bypass the latch. Keep
+  this separate from unchanged oxygen SOS policy and BPM calculation. Reject
+  unstable startup baselines using independent quality checks and confirmation;
+  never clamp movement into a usable band or gate physiological acquisition merely
+  because manual-gesture learning is incomplete. Signal change alone is not proof
+  of intentional pressure.
 
 Discuss proposed firmware, sensor-setting, estimation, and packet-format changes
 with the user before implementing them. In particular, do not change the three
@@ -55,6 +89,11 @@ Do not flash hardware or interrupt an active recording without user authorizatio
   not a running diary of individual experiments.
 - Report what changed, what was checked, and what still needs hardware validation.
   Do not commit or push unless requested.
+- For user-coordinated sensing sessions, agree on readiness and announce the
+  start/duration. As soon as collection ends, tell the user the session is over
+  and they may remove their finger, before beginning analysis. State whether
+  enough data was collected and distinguish stopped collection/released ports
+  from firmware that remains powered. Clearly coordinate any additional run.
 
 ## Before every GitHub push
 
@@ -93,6 +132,8 @@ Do not flash hardware or interrupt an active recording without user authorizatio
   Do not contact dataset authors on the user's behalf without explicit permission.
 - Do not force-add ignored data, credentials, local environments, or editor state.
   Ignoring files is not a backup; arrange local-data backups separately.
+- Generated poster exports in `output/` and temporary authoring/build files in
+  `tmp/` stay local and ignored; do not include them in firmware commits.
 
 ## Setup on another computer
 
@@ -127,6 +168,11 @@ role. Close active monitors first. `PIO=/path/to/pio` overrides the executable.
 ## Verification
 
 For recording-tool changes, run `make test` and any relevant focused checks.
+For combined-glove changes, run `make test-glove` and build the affected normal
+and bench environments. Synthetic sensor injection belongs only to explicit
+bench builds and must be labelled in serial output and packet flags. Do not use
+sensor desaturation to trigger test alarms. A passed GPIO test does not prove
+audible buzzer behavior, physiological accuracy, or reliable SOS delivery.
 Transport/file-integrity tests do not validate physiological accuracy. Only claim
 a hardware test when it was actually performed. Documentation/ignore-only changes
 need consistency and Git-ignore checks, not additional implementation tests.
