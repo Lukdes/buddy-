@@ -160,10 +160,23 @@ commands in `tools/README.md` (for setup: `uv sync --locked`).
 PlatformIO is needed for firmware builds/uploads, not for the uv recording app.
 After an approved firmware change, build the affected environment with
 `pio run -e <environment>`. Building is separate from uploading.
-For an authorized upload, use `make upload-sender PORT=<sender-port>` or
-`make upload-receiver PORT=<receiver-port>`. Identify the physically correct board
-before selecting its port; the target selects firmware but does not detect board
+For an authorized combined upload, use `make upload-all` with both identified
+board ports (see `OPERATIONS.md`). The older `make upload-sender PORT=...` and
+`make upload-receiver PORT=...` are for original ESP-NOW firmware only. Identify
+the physically correct board before selecting its port; the target selects firmware but does not detect board
 role. Close active monitors first. `PIO=/path/to/pio` overrides the executable.
+
+## Activating the combined gloves
+
+Use the quick start in `OPERATIONS.md` when resuming SOS work. Normal combined
+firmware runs sensing/radio autonomously on power-up. Use `make upload-all` with
+explicit `FEATHER_PORT` / `LITE_PORT` only when an upload is required; both boards
+remain bidirectional. To restore runtime buzzer output, close viewers and run
+`make enable-alerts PORT=...` separately for each board. This cannot unlock a
+compile-time silent image. `make press-view PORT=...` shows local detector states;
+`make console PORT=...` accepts firmware commands. Close the viewer before
+`make silence PORT=...`; viewer exit alone does not silence the boards. Do not
+interpret these documented steps as permission to upload or begin a sensing run.
 
 ## Verification
 

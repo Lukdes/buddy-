@@ -23,6 +23,84 @@ receiver and standalone heart-rate firmware remain separate entry points.
   alerts again. Compile-time silent profiles are a different, persistent lock.
 - No new hardware upload or sensing session was performed for this handoff/push.
 
+## Quick start: activate the working two-way SOS system
+
+The combined firmware starts sensing and radio communication when the boards
+power on. Make is the laptop interface for setup, uploads, viewing and output
+controls; it does not need to remain running for the gloves to communicate.
+
+### 1. Prepare and identify ports
+
+Attach both 433 MHz antennas and close serial viewers. From the repository root:
+
+```sh
+make setup
+make ports
+```
+
+Use the port listing and physical board identity to replace the two example
+values below. Keep these assignments local to your terminal:
+
+```sh
+export FEATHER_PORT="/dev/cu.YOUR_FEATHER_PORT"
+export LITE_PORT="/dev/cu.YOUR_LITE_PORT"
+```
+
+### 2. Upload normal combined firmware when needed
+
+For new boards, changed firmware, or restoring after an isolated/silent test:
+
+```sh
+make upload-all FEATHER_PORT="$FEATHER_PORT" LITE_PORT="$LITE_PORT"
+```
+
+This uploads `glove_feather1` and `glove_lite`, not the legacy sender/receiver
+images. Both normal profiles enable buzzer output after boot. Do not upload just
+to open a viewer or re-enable a runtime-silenced board.
+
+### 3. Enable alerts on firmware already installed
+
+After a test has disabled runtime output, close the viewer and run:
+
+```sh
+make enable-alerts PORT="$FEATHER_PORT"
+make enable-alerts PORT="$LITE_PORT"
+```
+
+Each command releases its port after checking the control response. These
+commands do not flash firmware. They cannot unlock a compile-time `_silent`
+profile; restore the normal combined firmware first in that case.
+
+### 4. See pressing or type console commands
+
+```sh
+make press-view PORT="$FEATHER_PORT"
+```
+
+Keep light sensor contact, wait for `READY`, then press briefly and release.
+`PRESS DETECTED` reports the local event; confirm the buddy buzz/ACK separately.
+To reverse direction, exit with Ctrl+C and run the same command with
+`PORT="$LITE_PORT"`. `press-view` is view-only and does not itself enable buzzers.
+
+For compact HR/SpO2/SOS output use `make view PORT="$FEATHER_PORT"`. To type
+commands use `make console PORT="$FEATHER_PORT"`, then enter `sos`, `cancel`,
+`debug on`, `press-reset`, or `alerts off` **inside the serial console**, not in
+the shell. `sim 97` / `sim 98` are bench-only commands and are not available in
+normal profiles. Only one viewer/controller can own a board's port at a time.
+
+### 5. Silence both boards after a test
+
+Exit viewers with Ctrl+C before running:
+
+```sh
+make silence PORT="$FEATHER_PORT"
+make silence PORT="$LITE_PORT"
+```
+
+Closing a viewer alone does not stop firmware or silence an alert. Runtime
+silencing is lost on reset; use explicit silent profiles for persistent lockout.
+These instructions describe an operator workflow, not a new hardware test.
+
 ## Architecture and source map
 
 | Component | Role |
@@ -168,7 +246,7 @@ simulation and fresh builds are not new physical validation.
 
 The authorized destination is Luke's `origin/main`; `fork` is the personal remote.
 Check current remotes and fetch before future integration. Do not force-push.
-Only commit/push when requested. The current request authorizes committing and
-pushing this combined firmware, tests, tools and documentation to `origin/main`.
+Only commit/push when requested. Commit `2ac8638` published the tested combined
+SOS firmware and handoff to `origin/main`. Local `main` now tracks `origin/main`.
 Generated poster output/build assets, recordings, datasets, caches and local
 configuration remain excluded. Keep the separate Buddy+ analysis folder separate.

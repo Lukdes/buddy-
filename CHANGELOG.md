@@ -1,5 +1,18 @@
 # Change log
 
+## 2026-12-02 — Make-command activation quick start
+
+- Add an ordered setup/port-identification, optional combined upload, two-board
+  alert enablement, quiet press display, console and silence workflow to the
+  operational handoff. Explain autonomous firmware operation, normal versus
+  compile-time silent profiles, and console commands versus shell commands.
+- Link the workflow from the agent instructions and tools guide; clarify that
+  legacy sender/receiver uploads select ESP-NOW rather than two-way LoRa gloves.
+  Record the previously published SOS baseline commit and correct main tracking.
+- Documentation only. Checked all referenced Make targets with dry runs, help
+  output, whitespace and ignore rules. No firmware/source change, new hardware
+  upload, sensing session or physiological accuracy claim.
+
 ## 2026-12-02 — Publish combined two-way LoRa SOS firmware and handoff
 
 - Add the Feather board 1 / ESP32 Lite combined firmware, shared versioned

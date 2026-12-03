@@ -9,6 +9,11 @@ own a serial port at a time. Run these commands from the Buddy Minus folder.
 
 ## Current two-way glove workflow
 
+For the copyable setup/upload/enable/view/silence sequence, start with
+[Activating the working SOS system](../OPERATIONS.md#quick-start-activate-the-working-two-way-sos-system).
+Firmware runs autonomously after power-up. `make enable-alerts PORT=...` restores
+runtime buzzer output without uploading; `make press-view` does not enable it.
+
 Combined normal and bench firmware now use the original BPM calculator by default.
 The added HR quality gate no longer hides otherwise valid original estimates.
 Contact, library-validity and 30–220 BPM bounds still apply; invalid readings stay
