@@ -1,5 +1,62 @@
 # Change log
 
+## 2026-12-04 — Separate demo modes and local HTML presentation
+
+- Add explicit Feather/Lite `_demo` profiles with manual-only alerts at boot;
+  live HR/SpO2 remain visible without causing oxygen buzzing. Normal/bench
+  policies, physiological calculators, oxygen confirmation and packet format
+  retain their existing behavior.
+- Add bounded manual/oxygen mode controls and a labelled 99/97/98% script.
+  Oxygen mode suppresses manual triggers and accepts only fresh synthetic buddy
+  low status. Demo weak-link sounds are suppressed. Mode switches clear local
+  queued/active alarms; both boards must receive stop to silence both outputs.
+- Add `make demo-ui`, a loopback-only HTML controller with automatic two-board
+  discovery and verified demo identities. It coordinates modes and shows live
+  versus synthetic readings, validity/freshness, press state, packet ACK, buddy
+  receipt, buzzer output and radio faults. No recordings or external web services.
+  Explicit stop, safe disconnect, browser inactivity and shutdown attempt silence.
+- Separate the real-time Feather/Lite cards from a labelled Simulation panel.
+  Synthetic oxygen has its own API field and readout; the source's unreported
+  real estimates remain unavailable during injection. Reduce explanatory text
+  and move detailed events into a collapsed Activity panel.
+- Add separate Feather/Lite simulation panels and automatic sequential testing
+  in both directions, retaining independent results. Expose actual received
+  synthetic oxygen with freshness expiry. Stop or browser inactivity prevents
+  the pending reverse leg. The new sequence is host-tested, not yet physically
+  verified as an automatic two-leg run.
+- Add independently confirmed Manual SOS / Low-oxygen SOS switches for both
+  live gloves, including real local oxygen state and received SOS cause display.
+  Demo firmware advertises live-controls support; simulation clears live oxygen
+  arming so timeout cannot restore it. Normal/bench policies, threshold logic and
+  packet format are unchanged. Added host checks for all four toggle combinations.
+- Sequence results require a synthetic low followed by synthetic recovery received
+  in matching phases; unavailable data and sequence timeout cannot claim recovery.
+  Add build/upload commands, status validity fields and operational documentation.
+- Verification: 61 Python tests passed, including fake serial controller tests and
+  isolated loopback HTTP checks; 10 host C++ suites passed. Six existing synthetic
+  pipeline scenarios and six normal/bench/demo builds passed during this change;
+  both final demo profiles also built/uploaded successfully. JavaScript syntax
+  and Git whitespace checks passed. Existing `I2C_BUFFER_LENGTH` warning remains.
+- Hardware: synthetic low alarm and buddy buzzer output reached both directions.
+  Forward logs showed recovery; reverse recovery was not confirmed. Output had
+  additional interruptions, and Feather subsequently reported radio unavailable.
+  Both alerts/GPIO outputs were confirmed off, and ports released after reconnect
+  refusal. No new physical press run or audible confirmation was performed.
+- Follow-up: direct serial checks found both radios responding, with 16 successful
+  Feather register probes and packet transmit/receive counts. Updated demo images
+  with live controls uploaded successfully to both. All four effective live switch
+  combinations were confirmed on both real boards through the HTML controller;
+  both buzzers were off afterward. No physical press or real oxygen alarm was
+  induced, and intermittent radio reliability remains unresolved.
+- Latest operator feedback: the current demo was reported working. Inconsistent
+  optical contact still degrades sensing; no contact-robustness or physiological
+  accuracy validation is claimed. Prior intermittent RF failures remain a known
+  limitation rather than being attributed solely to skin contact.
+- Remaining: repeat both recovery checks
+  using the stricter UI result logic, then coordinate physical pressing. The HTML
+  page was inspected in the local browser. Software tests do not establish sensor
+  accuracy, intentional-pressure reliability, audible behavior or radio range.
+
 ## 2026-12-03 — No-port two-way physical SOS monitor
 
 - Add `make test-sos` and the laptop-only `tools/sos_pair.py`. Discover exactly

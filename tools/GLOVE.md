@@ -522,3 +522,17 @@ their own operator-run hardware verification. Prior radio/ACK limitations remain
   recovery in both directions, with intermittent freshness/radio interruptions.
   The latest host-only cycle-phase fix is not flashed; physical retesting remains.
   See OPERATIONS.md for current images. No recording, commit or push was performed.
+
+## Presentation-specific profiles
+
+`glove_feather1_demo` / `glove_lite_demo` inherit the bench radio/sensor build and
+add `BUDDY_GLOVE_DEMO`. Boot is manual-only for alerts; oxygen mode is bounded,
+synthetic-only and suppresses manual triggers. The protocol and calculators are
+unchanged. See the presentation demo procedure and future UI fields in
+`tools/README.md`. Both peers must run demo profiles and be switched together;
+normal firmware does not acquire this selective gating automatically.
+
+The demo live switches independently enable physical manual SOS and real oxygen
+SOS on both peers. They require updated demo firmware (`live_controls=1`). The
+fixed 98% two-estimate policy is unchanged. Simulation still accepts synthetic
+causes only and clears live oxygen arming; Stop both mutes both live switches.

@@ -44,6 +44,37 @@ char command[80];
 size_t commandLength = 0;
 bool commandOverflow = false;
 
+#ifdef BUDDY_GLOVE_DEMO
+// Explicit demonstration image; normal and bench policies remain unchanged.
+bool demoOxygen = false, demoRunning = false;
+bool liveManualEnabled = true, liveOxygenEnabled = false;
+uint32_t demoAt = 0, demoPeerSequence = 0;
+#endif
+
+bool manualAllowed() {
+#ifdef BUDDY_GLOVE_DEMO
+  return !demoOxygen && liveManualEnabled;
+#else
+  return true;
+#endif
+}
+bool oxygenAllowed() {
+#ifdef BUDDY_GLOVE_DEMO
+  return demoOxygen || liveOxygenEnabled;
+#else
+  return true;
+#endif
+}
+bool buddyLow(uint32_t now) {
+#ifdef BUDDY_GLOVE_DEMO
+  const bool synthetic = buddy.status().flags & Synthetic;
+  return oxygenAllowed() && (demoOxygen ? synthetic : !synthetic) &&
+      newer(buddy.status().sequence, demoPeerSequence) && buddy.low(now);
+#else
+  return buddy.low(now);
+#endif
+}
+
 #ifdef BUDDY_GLOVE_BENCH
 bool simulation = false, simulationValid = true, dropAcks = false, radioMuted = false;
 bool benchBuzzerEnabled = true;
@@ -205,6 +236,9 @@ void received(uint32_t now, int length) {
   if (!result.accepted) { ++rejectedCount; diagnostics().error("RX_REJECT retired session"); return; }
   if (result.sessionChanged) {
     buzzer.resetPeer(); highestPeerSequence = lastStateSequence = 0;
+#ifdef BUDDY_GLOVE_DEMO
+    demoPeerSequence = 0; // A new peer session starts its own sequence space.
+#endif
     diagnostics().printf("PEER_SESSION %lu\n", (unsigned long)p.session);
   }
   if (p.type != Message::Ack) queueAck(p, now);
@@ -233,7 +267,7 @@ void received(uint32_t now, int length) {
   diagnostics().printf("RX type=%u seq=%lu event=%lu rssi=%d snr=%.2f source_uptime_ms=%lu%s\n",
       unsigned(p.type), (unsigned long)p.sequence, (unsigned long)p.event, rssi, snr,
       (unsigned long)p.sentAt, (p.flags & Synthetic) ? " SYNTHETIC" : "");
-  if (result.manual) {
+  if (result.manual && manualAllowed()) {
     buzzer.manual(now, p.event);
     diagnostics().printf("BUDDY_SOS event=%lu duration_ms=6000\n", (unsigned long)p.event);
   }
@@ -286,8 +320,12 @@ Packet statusPacket(uint32_t now) {
   if (local.contact) p.flags |= Contact;
   if (fresh && local.oxygenValid) {
     p.flags |= OxygenValid; p.oxygen = uint16_t(lroundf(local.oxygen * 100));
-    if (oxygen.state() != OxygenState::Unknown) p.flags |= OxygenConfirmed;
-    if (oxygen.state() == OxygenState::Low) { p.flags |= Low; p.event = lowEvent; p.reason = Reason::Oxygen; }
+    bool alertInput = oxygenAllowed();
+#ifdef BUDDY_GLOVE_DEMO
+    alertInput = alertInput && (demoOxygen ? simulation : !simulation);
+#endif
+    if (alertInput && oxygen.state() != OxygenState::Unknown) p.flags |= OxygenConfirmed;
+    if (alertInput && oxygen.state() == OxygenState::Low) { p.flags |= Low; p.event = lowEvent; p.reason = Reason::Oxygen; }
   }
   if (fresh && local.heartValid) { p.flags |= HeartValid; p.bpm = uint16_t(lroundf(local.bpm * 10)); }
 #ifdef BUDDY_GLOVE_BENCH
@@ -297,6 +335,7 @@ Packet statusPacket(uint32_t now) {
 }
 
 void manualSos(uint32_t now, const char *source) {
+  if (!manualAllowed()) { Serial.println("DEMO manual_suppressed by selected alert policy"); return; }
   if (manualEvent && elapsed(now, manualAt) < config::buzzMs) {
     diagnostics().println("SOS_ALREADY_ACTIVE; duplicate trigger ignored"); return;
   }
@@ -366,8 +405,51 @@ void help() {
 #endif
 }
 
+#ifdef BUDDY_GLOVE_DEMO
+void setDemoMode(uint32_t now, bool useOxygen) {
+  // A synthetic run must not silently re-enable live oxygen when its timer ends.
+  if (useOxygen) liveOxygenEnabled = false;
+  demoOxygen = useOxygen; demoRunning = false; demoAt = now;
+  demoPeerSequence = buddy.status().sequence;
+  simulation = false; oxygen.invalidate(); previousOxygen = OxygenState::Unknown;
+  delivery = Delivery{}; buzzer = Buzzer{};
+  manualEvent = 0; manualCanceled = true; deliveryFailure = false;
+  sensor.resetGesture(); nextHeartbeat = now; lastReport = now - 1000;
+  Serial.printf("DEMO mode=%s source=live oxygen_alerts=%u manual_alerts=%u timeout_ms=%u\n",
+      demoOxygen ? "oxygen" : "manual", oxygenAllowed(), manualAllowed(), demoOxygen ? 30000 : 0);
+}
+void serviceDemo(uint32_t now) {
+  if (!demoOxygen) return;
+  uint32_t age = elapsed(now, demoAt);
+  if (age >= 30000) { setDemoMode(now, false); return; }
+  if (!demoRunning) return; // Receiver mode: no synthetic local reading.
+  float value = age < 4000 ? 99 : (age < 24000 ? 97 : 98);
+  if (!simulation || simulatedOxygen != value) {
+    simulation = simulationValid = true; simulatedOxygen = value; nextSimEstimate = now;
+    Serial.printf("DEMO phase=%s source=synthetic spo2=%.0f\n",
+        age < 4000 ? "normal" : (age < 24000 ? "low" : "recovery"), value);
+  }
+}
+#endif
+
 void handleCommand(uint32_t now) {
   command[commandLength] = 0;
+#ifdef BUDDY_GLOVE_DEMO
+  if (!strcmp(command, "live manual on") || !strcmp(command, "live manual off")) {
+    liveManualEnabled = !strcmp(command, "live manual on"); setDemoMode(now, false); return;
+  }
+  if (!strcmp(command, "live oxygen on") || !strcmp(command, "live oxygen off")) {
+    liveOxygenEnabled = !strcmp(command, "live oxygen on"); setDemoMode(now, false); return;
+  }
+  if (!strcmp(command, "demo manual")) { setDemoMode(now, false); return; }
+  if (!strcmp(command, "demo oxygen")) { setDemoMode(now, true); return; }
+  if (!strcmp(command, "demo run")) {
+    setDemoMode(now, true); demoRunning = true; return;
+  }
+  if (!strcmp(command, "stop")) { setDemoMode(now, false); alertsEnabled = false; return; }
+  // Demo values come only from the bounded script, never arbitrary bench input.
+  if (!strncmp(command, "sim ", 4)) { Serial.println("DEMO use demo run for labelled 99/97/98 sequence"); return; }
+#endif
   if (!strcmp(command, "sos")) manualSos(now, "serial");
   else if (!strcmp(command, "cancel")) cancelSos(now);
   else if (!strcmp(command, "raw on")) sensor.rawOutput = true;
@@ -445,13 +527,17 @@ void serviceCommands(uint32_t now) {
 }
 
 void updateReading(uint32_t now) {
+#ifdef BUDDY_GLOVE_DEMO
+  serviceDemo(now);
+#endif
   sensor.tick(now);
   local = sensor.reading();
   bool newEstimate = sensor.takeEstimate();
   bool gesture = sensor.takeManualGesture();
 #ifdef BUDDY_GLOVE_BENCH
   if (simulation) {
-    local = Reading{}; local.online = local.contact = true;
+    local = Reading{};
+    local.online = local.contact = true;
     local.oxygen = simulatedOxygen; local.oxygenValid = simulationValid;
     local.sampleAt = local.estimateAt = now;
     newEstimate = due(now, nextSimEstimate);
@@ -483,6 +569,17 @@ void updateReading(uint32_t now) {
 void report(uint32_t now) {
   if (elapsed(now, lastReport) < 1000) return;
   lastReport = now;
+#ifdef BUDDY_GLOVE_DEMO
+  const bool demoFresh = local.online && local.contact &&
+      elapsed(now, local.estimateAt) <= config::readingFreshMs;
+  // Stable key=value status for the local presentation UI. No saved capture.
+  Serial.printf("DEMO_STATUS node=%u mode=%s source=%s phase=%s local_oxygen_state=%u peer_low=%u manual_enabled=%u oxygen_enabled=%u live_controls=1 heart_valid=%u oxygen_valid=%u\n",
+      pins::node, demoOxygen ? "oxygen" : "manual", simulation ? "synthetic" : "live",
+      !demoRunning ? "idle" : (elapsed(now, demoAt) < 4000 ? "normal" :
+      (elapsed(now, demoAt) < 24000 ? "low" : "recovery")),
+      unsigned(oxygen.state()), buddyLow(now), manualAllowed(), oxygenAllowed(),
+      demoFresh && local.heartValid, demoFresh && local.oxygenValid);
+#endif
   if (!diagnostics().enabled) {
     const bool fresh = local.online && local.contact &&
         elapsed(now, local.estimateAt) <= config::readingFreshMs;
@@ -497,7 +594,11 @@ void report(uint32_t now) {
     else Serial.print("--");
     bool manual = (manualEvent && !manualCanceled && elapsed(now, manualAt) < config::buzzMs) ||
         buzzer.sound(now) == Sound::ManualSos;
-    bool low = oxygen.state() == OxygenState::Low || buddy.low(now);
+    bool localLow = oxygenAllowed() && oxygen.state() == OxygenState::Low;
+#ifdef BUDDY_GLOVE_DEMO
+    localLow = localLow && (demoOxygen ? simulation : !simulation);
+#endif
+    bool low = localLow || buddyLow(now);
     Serial.print(" | SOS: ");
     if (manual && low) Serial.print("ON (manual + low oxygen)");
     else if (manual) Serial.print("ON (manual)");
@@ -567,6 +668,9 @@ void setup() {
 #ifndef BUDDY_GLOVE_SENSOR_ONLY
   linkQuality.calibrate(startedAt, LinkQuality::Calibration::Near);
 #endif
+#ifdef BUDDY_GLOVE_DEMO
+  Serial.println("DEMO BUILD: manual mode default; live oxygen alarms disabled at boot; demo manual | demo oxygen | demo run | live manual on/off | live oxygen on/off | stop");
+#endif
   help();
 }
 
@@ -578,9 +682,16 @@ void loop() {
   serviceCommands(now);
   updateReading(now);
   linkQuality.tick(now);
-  buzzer.low(now, buddy.low(now), buddy.lowEvent());
+  buzzer.low(now, buddyLow(now), buddy.lowEvent());
+#ifndef BUDDY_GLOVE_DEMO
   bool lost = buddy.lost(now, startedAt);
-  buzzer.separation(now, !lost && radioReady && linkQuality.weak());
+#endif
+  buzzer.separation(now,
+#ifdef BUDDY_GLOVE_DEMO
+      false); // Keep demo sounds attributable to the selected SOS source.
+#else
+      !lost && radioReady && linkQuality.weak());
+#endif
   bool on = alertsEnabled && buzzer.on(now);
 #ifdef BUDDY_GLOVE_BENCH
   on = on && benchBuzzerEnabled;

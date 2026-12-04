@@ -59,6 +59,24 @@ if os.environ.get("BUDDY_MAKE_FAIL") and "run" in sys.argv:
             ["run", "-e", "glove_feather1", "-t", "upload", "--upload-port", "feather port"],
             ["run", "-e", "glove_lite", "-t", "upload", "--upload-port", "lite port"]])
 
+    def test_demo_upload_uses_separate_images_on_both_boards(self):
+        code, calls = self.run_make("upload-demo", FEATHER_PORT="feather port", LITE_PORT="lite port")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [
+            ["run", "-e", "glove_feather1_demo", "-t", "upload", "--upload-port", "feather port"],
+            ["run", "-e", "glove_lite_demo", "-t", "upload", "--upload-port", "lite port"]])
+
+    def test_demo_missing_or_duplicate_ports_prevent_uploads(self):
+        for values in ({}, {"FEATHER_PORT": "same", "LITE_PORT": "same"}):
+            code, calls = self.run_make("upload-demo", **values)
+            self.assertNotEqual(code, 0)
+            self.assertEqual(calls, [])
+
+    def test_demo_first_failure_stops_second_upload(self):
+        code, calls = self.run_make("upload-demo", fail=True, FEATHER_PORT="f", LITE_PORT="l")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(calls), 1)
+
     def test_sos_pair_needs_no_ports_and_does_not_invoke_uploader(self):
         code, calls = self.run_make("test-sos", UV=str(self.pio), DURATION="4")
         self.assertEqual(code, 0)

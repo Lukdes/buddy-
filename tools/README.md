@@ -462,3 +462,165 @@ gets pyserial from `pyproject.toml`. Run the transport/persistence tests with
 See [LORA_TEST.md](LORA_TEST.md) for the isolated RFM96W LoRa test,
 current wiring, build/upload commands, sending typed messages with Enter, and
 interpreting serial output.
+
+## Presentation demo: manual SOS and synthetic oxygen
+
+Use the separate demo images on **both** gloves; normal `upload-all` and existing
+bench workflows retain their original behavior. Close viewers before any upload.
+
+```sh
+make build-demo
+make upload-demo FEATHER_PORT=<identified-feather-port> LITE_PORT=<identified-lite-port>
+```
+
+The demo boots in **manual mode**: real HR/SpO2 estimates are displayed, and
+confirmed physical press onset triggers the usual bidirectional six-second SOS.
+Live oxygen alarms are off by default and can now be enabled explicitly with
+the Live status Low-oxygen SOS toggle. Separation
+reminders are also muted so the sound has one clear cause. It is a presentation
+configuration, not the full monitoring configuration.
+
+For a physical manual demonstration, `make test-sos` can monitor both boards and
+enable output, with confirmed-silence cleanup. It does not upload firmware.
+For oxygen simulation, close that monitor and open `make console PORT=...` for
+each board in separate terminals. Type these commands **inside the serial
+consoles**, not the shell:
+
+1. On both boards: `debug on`, `alerts on`, then `demo oxygen`.
+2. Immediately on the selected source only: `demo run`.
+3. Observe the labelled 30-second script: 99% for 4 seconds, 97% for 20 seconds,
+   then 98% for 6 seconds. The existing two-estimate confirmation/recovery rule
+   and six-on/ten-rest buddy buzzing remain unchanged. Manual presses, optional
+   button input and serial `sos` are suppressed during oxygen mode.
+4. Both boards automatically leave oxygen mode 30 seconds after their own mode
+   command and return to manual mode. The receiver must be armed immediately
+   before starting the source; a delayed setup requires rearming it. Either board
+   can be the source. Re-arm both before reversing direction.
+
+Receiver oxygen mode accepts only fresh **synthetic** low status newer than its
+mode entry. Its local live measurements cannot cause oxygen alerts. `demo run`
+replaces only the source's displayed/transmitted test reading with an explicitly
+labelled synthetic oxygen value; HR is unavailable during that synthetic segment,
+and real sensor processing continues independently. There is no invented normal
+value for a missing real reading. Simulation entry disables live oxygen alerts and keeps them off when resuming
+real estimates. Enable the live oxygen toggle explicitly afterward if desired. Arbitrary `sim ...` inputs are refused in demo images.
+
+`demo manual` clears the local demo alarm/queue state and returns to live manual
+mode. To stop everything, send `stop` on **both** consoles; one board's command
+is not a remote emergency stop. `stop` exits simulation, clears local alarm state
+and disables buzzer output. Exiting a console alone does not silence firmware.
+Reset restores manual mode with runtime alerts enabled. Restore full monitoring
+later with `make upload-all ...`.
+
+### Local presentation status interface
+
+The demo emits one `DEMO_STATUS key=value ...` line per second even when debug is
+off. It includes node ID, mode, local reading source (`live` / `synthetic`), script
+phase, local oxygen-detector state (0 unknown / 1 normal / 2 low), accepted buddy
+low status and the two alert-enable flags. The compact HR/SpO2 line remains.
+`local_oxygen_state` describes the estimator policy, **not** whether an alarm is
+enabled; a live low value can be visible while its SOS toggle is off.
+`source` describes the local reading, not a remote alarm's origin.
+
+The local server owns each serial port once, checks both node IDs and
+`DEMO_STATUS` support before enabling, coordinates the two mode commands, and
+streams these fields to the browser. With `debug on`, existing `PRESS`,
+`SOS_REQUEST`, `TX`, `ACK`, `BUDDY_ESTIMATE` (including `SYNTHETIC`) and `BUZZER`
+lines supply detector/delivery/output events. Show manual and synthetic oxygen
+sources separately. ACK confirms packet receipt, not audible hardware behavior.
+The local server is described below; viewing still saves no recordings.
+
+## Local HTML presentation interface
+
+Start from the repository root after installing dependencies with `make setup`:
+
+```sh
+make demo-ui
+```
+
+Open <http://127.0.0.1:8765>. The server binds only to loopback, uses the existing
+pyserial dependency and needs no external services, browser USB permission or
+extra web packages. It neither uploads firmware nor saves recordings. Install the
+`_demo` profiles on **both** boards first using `make upload-demo ...` above.
+Close other serial viewers before selecting **Connect gloves**. The controller
+finds exactly two supported USB bridges and verifies the Feather/Lite firmware
+identities, explicit demo status, radio initialization and unlocked output before
+permitting a demo. Connection starts with both outputs muted.
+
+- **Manual SOS** is a switch that enables physical pressing in both directions, showing the
+  detector's learning/READY/press states, real valid HR/SpO2, delivery ACK and buddy
+  buzzer output separately. This uses confirmed press onset, not a five-second
+  timer. The independent **Low-oxygen SOS** switch enables real oxygen alarms
+  in both directions. Both switches may be on together, or either may be off.
+  UI state is confirmed on both gloves rather than assumed after a click.
+- **Start simulation** in the separate Simulation section selects Feather → Lite
+  or Lite → Feather, coordinates both
+  demo modes and runs the labelled 30-second 99/97/98% sequence. Manual triggers
+  are suppressed while oxygen mode is active. At completion the controller
+  stops both outputs and reports whether the receiver actually confirmed low
+  **and** recovery in the matching phases; timeout alone is not a success. Select
+  Manual SOS again to enable a physical demonstration afterward. Missing or stale estimates show
+  unavailable rather than a plausible value; simulated oxygen is visibly marked.
+- **Stop both** sends stop to both and checks `alerts_enabled=0` and `buzzer=0`
+  before reporting confirmed silence. **Disconnect safely** does this and closes
+  the serial handles. A failed confirmation is an error, not a successful stop.
+
+If the browser stops polling for about eight seconds, the bridge requests stop
+on both. This is a fallback, not a substitute for the Stop control. Ctrl+C in the
+server terminal also attempts confirmed silence and closes ports. A disconnect,
+reset or lost telemetry disables the live presentation and attempts cleanup;
+inspect any **silence NOT confirmed** warning. Power cycling the demo firmware
+returns to manual mode with alerts enabled. Only one controller may own a port.
+The last 200 events exist only in memory and clear when the server restarts.
+
+Direct command (or to choose a different HTTP port):
+`uv run python tools/demo_server.py --port 8765`.
+The interface source is `tools/web/`; the serial/HTTP controller is
+`tools/demo_server.py`. `DEMO_STATUS` now carries explicit fresh heart/oxygen
+validity flags, so the browser never infers validity from a numeric value alone.
+
+The page presents **Live status** first, with Feather/Lite sensor readings and
+current device output. The separate **Simulation** section contains the synthetic
+SpO2 readout, phase sequence, direction and test result. Synthetic values are never
+returned as the live `bpm`/`spo2` fields: the API provides `live_fresh` and a separate
+`simulation_spo2` field. The current firmware does not report the source's real
+estimates while injecting a synthetic reading, so that source's live readings
+show unavailable during simulation rather than retaining stale data. Its radio
+and buzzer status remain live. Detailed events are in a collapsed Activity panel.
+
+### Two-glove simulation panels and two-direction test
+
+Simulation now has separate **Feather** and **Lite** panels. Each shows its own
+synthetic test input, the synthetic oxygen value received over the radio from its
+buddy, and its current buzzer output. A receiver is not shown as generating a
+local test value. Received values expire after three seconds and stay separate
+from live HR/SpO2. No missing value is inferred from the other board's display.
+
+**Test selected direction** runs the selected source once. **Test both directions**
+runs Feather → Lite, confirms stop, then Lite → Feather, about 30 seconds per
+source plus setup. This is a sequential two-way radio demonstration, not two
+simultaneous injected alarms. Each source panel retains its own sent-low and
+received-recovery result, so one direction cannot make the other appear passed.
+Stop/disconnect cancels the pending reverse run; browser inactivity also prevents
+starting it. No firmware upload or packet/estimator change is needed for this UI
+update. Software tests cover progression, separate results, received-value expiry
+and cancel/inactivity behavior; fresh physical verification of the automatic
+sequence is still pending.
+
+### Independent live SOS switches
+
+Live status has **Manual SOS** and **Low-oxygen SOS** switches. They configure both
+nodes and independently gate local event transmission and buddy buzzer causes.
+The low-oxygen rule is unchanged: two fresh valid readings below 98% confirm low;
+two at/above 98% confirm recovery. Missing/stale data cannot become an alarm or
+recovery. HR validity is independent. Real estimates continue with both off.
+Both policies are checked through `DEMO_STATUS`, and buzzer enablement is checked
+through `STATUS`; a failed confirmation reports an error and attempts stop.
+
+The UI needs `live_controls=1` demo firmware on both nodes. Serial equivalents
+inside a console are `live manual on/off` and `live oxygen on/off`; these change
+the selected node only. UI controls apply to both and stop existing alarms before
+changing policy. `stop` mutes all outputs; the browser switches show effective
+output-enabled policies, not an unconfirmed desired setting. Simulation pauses
+live causes and clears the live oxygen policy so timeout cannot re-enable it.
+The normal/bench profiles and estimation/packet algorithms remain unchanged.

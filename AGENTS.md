@@ -166,6 +166,27 @@ board ports (see `OPERATIONS.md`). The older `make upload-sender PORT=...` and
 the physically correct board before selecting its port; the target selects firmware but does not detect board
 role. Close active monitors first. `PIO=/path/to/pio` overrides the executable.
 
+## Presentation demo
+
+The separate `_demo` profiles boot in manual-only alert mode while displaying
+live estimates. The demo image now supports independent live manual/oxygen SOS
+controls, confirmed on both gloves by the HTML toggles. Live oxygen retains the
+98% two-estimate confirmation/recovery policy. Simulation entry disables live
+oxygen; ending simulation must not silently re-arm it. Oxygen simulation mode
+accepts only labelled synthetic oxygen alarms,
+suppresses manual triggering and expires after 30 seconds. `demo run` supplies
+99/97/98% inputs through the unchanged oxygen policy. Keep both demo peers in the
+same mode; `stop` must be sent to both to silence both. Normal/bench profiles,
+physiological calculators and protocol remain unchanged. See `tools/README.md`
+for commands and localhost presentation integration fields. These profiles do
+not establish sensor accuracy or intentional-pressure recognition reliability.
+
+`make demo-ui` serves the local-only HTML controller; connection and mode
+activation are explicit in the browser. It owns both serial ports, validates demo
+firmware identities, labels synthetic input, and attempts confirmed stop on user
+request, browser inactivity and shutdown. Nothing is recorded. Close it safely
+before other viewers/uploads. A browser button is not proof of audible output.
+
 ## Activating the combined gloves
 
 `make test-sos` is the no-port, two-glove physical pressing monitor. It discovers

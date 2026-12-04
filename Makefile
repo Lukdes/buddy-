@@ -31,6 +31,9 @@ help:
 	  '  make upload-all-feather PORT=...    Upload all functions to repaired Feather' \
 	  '  make upload-all-lite PORT=...       Upload all functions to Lite' \
 	  '  make upload-all FEATHER_PORT=... LITE_PORT=...   Upload both boards' \
+	  '  make upload-demo FEATHER_PORT=... LITE_PORT=...   Upload both presentation images' \
+	  '  make demo-ui                       Local HTML demo at http://127.0.0.1:8765' \
+	  '  make build-demo                    Build presentation images (manual default, synthetic oxygen mode)' \
 	  '  make build-glove                   Build both, without uploading' \
 	  '' \
 	  '=== SEPARATE HARDWARE TESTS (replace firmware on the selected board) ===' \
@@ -174,6 +177,8 @@ test-glove:
 	"$$glove_test_dir/press-gesture" && \
 	$(CXX) -std=c++11 -Wall -Wextra -Werror -Itest/glove_fakes -Iinclude test/test_glove_app.cpp -o "$$glove_test_dir/app" && \
 	"$$glove_test_dir/app" && \
+	$(CXX) -std=c++11 -Wall -Wextra -Werror -Itest/glove_fakes -Iinclude test/test_glove_demo.cpp -o "$$glove_test_dir/demo" && \
+	"$$glove_test_dir/demo" && \
 	$(CXX) -std=c++11 -Wall -Wextra -Werror -Itest/glove_fakes -Iinclude test/test_glove_sensor.cpp -o "$$glove_test_dir/sensor" && \
 	"$$glove_test_dir/sensor" && \
 	$(CXX) -std=c++11 -Wall -Wextra -Werror -DBUDDY_GLOVE_SENSOR_ONLY -DBUDDY_GLOVE_HR_QUALITY_GATE -Itest/glove_fakes -Iinclude test/test_glove_sensor.cpp -o "$$glove_test_dir/quality-gated-hr" && \
@@ -205,3 +210,24 @@ upload-all-feather upload-all-lite upload-sender upload-receiver upload-radio up
 	@if [ -z "$$PORT" ]; then printf '%s\n' 'PORT is required for uploads. Run make ports and identify the board.'; exit 2; fi
 	@printf 'Uploading %s firmware to %s. Close serial viewers first.\n' '$(UPLOAD_ENV)' "$$PORT"
 	@"$$PIO" run -e $(UPLOAD_ENV) -t upload --upload-port "$$PORT"
+
+# ============================================================================
+# 7. PRESENTATION DEMO — manual-only default / labelled synthetic oxygen
+# ============================================================================
+.PHONY: build-demo upload-demo upload-demo-feather upload-demo-lite
+build-demo:
+	@"$$PIO" run -e glove_feather1_demo -e glove_lite_demo
+upload-demo:
+	@if [ -z "$$FEATHER_PORT" ] || [ -z "$$LITE_PORT" ] || [ "$$FEATHER_PORT" = "$$LITE_PORT" ]; then \
+	  printf '%s\n' 'Specify distinct FEATHER_PORT=... and LITE_PORT=... before either upload.'; exit 2; fi
+	@$(MAKE) --no-print-directory upload-demo-feather PORT="$$FEATHER_PORT"
+	@$(MAKE) --no-print-directory upload-demo-lite PORT="$$LITE_PORT"
+upload-demo-feather: UPLOAD_ENV = glove_feather1_demo
+upload-demo-lite: UPLOAD_ENV = glove_lite_demo
+upload-demo-feather upload-demo-lite:
+	@if [ -z "$$PORT" ]; then printf '%s\n' 'PORT is required. Identify the physical board with make ports.'; exit 2; fi
+	@"$$PIO" run -e $(UPLOAD_ENV) -t upload --upload-port "$$PORT"
+
+.PHONY: demo-ui
+demo-ui:
+	@"$$UV" run python tools/demo_server.py

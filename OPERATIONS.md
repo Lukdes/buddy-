@@ -1,6 +1,6 @@
 # Buddy Minus code handoff
 
-Last updated: 2026-12-03. Read `AGENTS.md` before working. This handoff describes
+Last updated: 2026-12-04. Read `AGENTS.md` before working. This handoff describes
 source and the last verified hardware state, not the state of currently attached
 USB devices. `CHANGELOG.md` retains the development history.
 
@@ -18,10 +18,73 @@ receiver and standalone heart-rate firmware remain separate entry points.
 - Earlier labelled synthetic 97% -> 98% hardware checks verified oxygen SOS and
   recovery in both directions, including the six-on/ten-rest policy and audible
   response. These establish pipeline behavior, not oxygen-estimation accuracy.
-- Last agent-verified uploads were normal `glove_feather1` and `glove_lite`.
-  Cleanup disabled runtime alerts and released both serial ports. A reset enables
-  alerts again. Compile-time silent profiles are a different, persistent lock.
-- No new hardware upload or sensing session was performed for this handoff/push.
+- Last agent-verified uploads (2026-12-04) were `glove_feather1_demo` and
+  `glove_lite_demo`. Both runtime outputs were confirmed OFF after the synthetic
+  demonstration checks, and the controller released both ports following a radio
+  availability failure. Reset enables manual-mode alerts again. Compile-time
+  silent profiles remain a different, persistent lock.
+
+Latest operator feedback: the current demo worked, with inconsistent optical
+contact still degrading readings. Treat stable placement/contact as a demo
+requirement; sensing accuracy and motion robustness remain unvalidated. This
+feedback does not establish that the earlier intermittent radio fault is fixed.
+
+## Presentation demo and local HTML interface
+
+Separate `_demo` profiles now default to physical manual SOS only while real
+measurements stay visible. `make build-demo` builds both; `make upload-demo
+FEATHER_PORT=... LITE_PORT=...` is the explicit upload. On both demo consoles,
+`demo oxygen` arms a 30-second synthetic-only receiving interval; immediately
+`demo run` on one source runs 99% (4 s), 97% (20 s), 98% (6 s), then returns to
+manual mode. Both peers expire their own oxygen mode automatically. Synthetic
+and live inputs remain isolated during simulation. Outside simulation,
+independent Live status Manual SOS and Low-oxygen SOS toggles may enable either
+or both real alarm causes on both gloves.
+Send `stop` to both for a full local-output stop. Follow the complete procedure
+in `tools/README.md`, including alerts enablement and mode timing.
+
+`make demo-ui` starts the local HTML interface at `http://127.0.0.1:8765`.
+Connect explicitly in the browser, then select the Manual SOS / Low-oxygen SOS
+switches or start the synthetic oxygen sequence in the separate Simulation section. Feather/Lite cards
+show live-only readings; synthetic input and results appear below. During source
+injection, unreported real estimates remain unavailable. The controller checks
+firmware node IDs, demo support, radio availability and output locks. Estimates preserve
+unavailable/stale flags; detector, delivery and buzzer state are displayed
+separately. Stop both and safe disconnect check output status. Browser inactivity
+and server shutdown also attempt silence. No recordings are saved.
+
+Live switches require `live_controls=1` demo firmware
+and show confirmed effective state on both nodes. Entering simulation disables
+live oxygen so timeout cannot re-arm it. Stop both mutes both switches.
+Simulation has separate Feather/Lite panels for local
+synthetic input, received buddy oxygen and buzzer output. Test both directions
+runs Feather → Lite followed by Lite → Feather, with independent results and
+stop before reversing. Stop/disconnect cancels the pending reverse leg. This
+new automatic sequence has host checks; a fresh physical run remains pending.
+
+The 2026-12-04 hardware checks through the HTML interface delivered synthetic low
+oxygen and buddy buzzer output in both directions. Feather-to-Lite logs showed
+recovery; Lite-to-Feather received recovery was not confirmed before the sequence
+ended. Buzzer output had extra interruptions, and Feather later reported radio
+unavailable. Reconnection was refused because radio initialization was unavailable;
+cleanup confirmed both runtime alerts and GPIO outputs off, then released ports.
+No fresh physical pressing or audible confirmation was performed. Do not report
+this as a clean two-way recovery pass. The interface now explicitly distinguishes
+received low/recovery from a sequence merely expiring, and reports radio faults.
+
+Follow-up direct serial checks later showed both radios responding, including
+16 successful Feather register probes and transmitted/received packets. The
+latest demo images with independent live SOS controls were then uploaded to both
+boards. Through the HTML interface, manual-only, oxygen-only, both-on and both-off
+settings were confirmed on both real nodes. Both radios were online, and both
+buzzers were confirmed off afterward. These are policy/control checks, not new
+physical press, real low-oxygen detection or audible alarm validation. The radio
+fault remains intermittent rather than established as permanently resolved.
+
+Next: repeat synthetic recovery in both directions using the stricter result
+check, then coordinate physical manual pressing with the user. Normal full monitoring can be restored later with
+`make upload-all ...` if desired. The localhost server may remain running without
+holding serial ports when connection is refused.
 
 ## Quick start: activate the working two-way SOS system
 
