@@ -59,6 +59,11 @@ if os.environ.get("BUDDY_MAKE_FAIL") and "run" in sys.argv:
             ["run", "-e", "glove_feather1", "-t", "upload", "--upload-port", "feather port"],
             ["run", "-e", "glove_lite", "-t", "upload", "--upload-port", "lite port"]])
 
+    def test_sos_pair_needs_no_ports_and_does_not_invoke_uploader(self):
+        code, calls = self.run_make("test-sos", UV=str(self.pio), DURATION="4")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [["run", "python", "tools/sos_pair.py", "--duration", "4"]])
+
     def test_first_upload_failure_stops_second_board(self):
         code, calls = self.run_make("upload-all", fail=True, FEATHER_PORT="f", LITE_PORT="l")
         self.assertNotEqual(code, 0)

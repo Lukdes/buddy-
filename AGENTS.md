@@ -168,6 +168,11 @@ role. Close active monitors first. `PIO=/path/to/pio` overrides the executable.
 
 ## Activating the combined gloves
 
+`make test-sos` is the no-port, two-glove physical pressing monitor. It discovers
+supported USB bridges, verifies firmware identities, enables both buzzers and
+attempts confirmed silence on exit; it does not upload, record or simulate data.
+Agents must still obtain readiness before starting a physical sensing session.
+
 Use the quick start in `OPERATIONS.md` when resuming SOS work. Normal combined
 firmware runs sensing/radio autonomously on power-up. Use `make upload-all` with
 explicit `FEATHER_PORT` / `LITE_PORT` only when an upload is required; both boards

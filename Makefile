@@ -44,6 +44,7 @@ help:
 	  '  Restore combined operation afterward with upload-all or upload-all-feather/lite.' \
 	  '' \
 	  '=== LIVE OUTPUT / CONTROLS ===' \
+	  '  make test-sos                      Auto-find both gloves; physical press, two-way status, buzzers on' \
 	  '  make view PORT=...                 Display HR, SpO2 and SOS; no recording' \
 	  '  make press-view PORT=...           Only readiness/press states; fresh baseline, no recording' \
 	  '  make console PORT=...              View and type sos/cancel/debug on/debug off/alerts off' \
@@ -132,7 +133,9 @@ test-all: upload-all
 # ============================================================================
 # 4. VIEWING, MANUAL CONTROLS AND OPTIONAL RECORDING
 # ============================================================================
-.PHONY: view press-view console record silence enable-alerts
+.PHONY: view press-view test-sos console record silence enable-alerts
+test-sos:
+	@"$$UV" run python tools/sos_pair.py $(if $(strip $(DURATION)),--duration "$$DURATION")
 view:
 	@"$$UV" run python tools/record.py $(SERIAL_ARGS)
 press-view:

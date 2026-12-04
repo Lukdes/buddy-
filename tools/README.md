@@ -9,6 +9,27 @@ own a serial port at a time. Run these commands from the Buddy Minus folder.
 
 ## Current two-way glove workflow
 
+For a physical pressing test in both directions with no port arguments:
+
+```sh
+make test-sos
+```
+
+Connect both gloves with antennas and close other serial viewers first. This
+command discovers exactly two supported CP210x/CH340 USB bridges, verifies one
+Feather and one Lite using firmware node IDs, enables both buzzers and displays
+labelled READY/press, buddy receipt, manual ACK and buzzer states. Wait for READY
+on the sensor you touch, then press and release; test the other glove in the
+same session. Oxygen alarms are labelled separately. The current gesture fires
+at confirmed onset, not after a five-second hold.
+
+Ctrl+C attempts to silence both, checks output status and closes the ports.
+Read any silence-confirmation failure instead of assuming buzzing stopped.
+Reset can enable output again. This command never uploads, records or injects
+simulated values. It refuses ambiguous devices, unidentified firmware and locked
+silent profiles. Restore normal combined firmware explicitly if necessary.
+`DURATION=<seconds>` optionally bounds the live observation after setup.
+
 For the copyable setup/upload/enable/view/silence sequence, start with
 [Activating the working SOS system](../OPERATIONS.md#quick-start-activate-the-working-two-way-sos-system).
 Firmware runs autonomously after power-up. `make enable-alerts PORT=...` restores

@@ -1,6 +1,6 @@
 # Buddy Minus code handoff
 
-Last updated: 2026-12-02. Read `AGENTS.md` before working. This handoff describes
+Last updated: 2026-12-03. Read `AGENTS.md` before working. This handoff describes
 source and the last verified hardware state, not the state of currently attached
 USB devices. `CHANGELOG.md` retains the development history.
 
@@ -24,6 +24,17 @@ receiver and standalone heart-rate firmware remain separate entry points.
 - No new hardware upload or sensing session was performed for this handoff/push.
 
 ## Quick start: activate the working two-way SOS system
+
+For an already flashed normal pair, the shortest physical test is `make test-sos`.
+It finds the two supported USB bridges and checks actual firmware node identities
+before enabling both buzzers. Both labelled sensor/press and delivery streams
+remain visible, so either glove can be pressed in the same session. Wait for
+READY, press and release. Ctrl+C requests silence, checks output status and
+releases the ports; check any failure message. It never uploads or injects data.
+Ambiguous ports, missing identities and compile-time silent profiles are refused.
+Host fake-serial checks cover discovery, both identities/directions, busy ports,
+silent/unknown firmware, failed enablement and cleanup. A fresh physical run of
+this new laptop command is still pending; firmware is unchanged.
 
 The combined firmware starts sensing and radio communication when the boards
 power on. Make is the laptop interface for setup, uploads, viewing and output

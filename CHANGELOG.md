@@ -1,5 +1,25 @@
 # Change log
 
+## 2026-12-03 — No-port two-way physical SOS monitor
+
+- Add `make test-sos` and the laptop-only `tools/sos_pair.py`. Discover exactly
+  two supported USB bridges, verify one node 1 Feather and one node 2 Lite using
+  actual firmware status, and enable both outputs only after identity/radio/
+  silent-lock checks. Keep both serial streams open for physical pressing in
+  either direction; show labelled READY/press, matching manual ACK, buddy receipt
+  and manual/oxygen buzzer output without crowded physiology/raw logs.
+- Exit attempts to silence both boards, verifies alerts/buzzer status and closes
+  both handles, reporting failures rather than claiming silence. Refuse missing,
+  ambiguous, busy, unidentified or compile-time silent connections. No firmware
+  upload, simulated sensor input or recording; press-onset behavior is unchanged.
+- Update Make help, usage, agent rules and handoff with the one-command workflow.
+- Verification: all 46 Python tests passed, including fake two-board discovery,
+  reversed port/firmware identities, both event directions, output enablement,
+  locked/unknown/busy cases, failed-enable cleanup and line-framing checks. Make
+  routing tests confirm no port argument or uploader call; help and dry run,
+  whitespace and ignore checks passed. Firmware was unchanged and was not rebuilt
+  or flashed. The new laptop monitor still needs a user-coordinated physical run.
+
 ## 2026-12-02 — Make-command activation quick start
 
 - Add an ordered setup/port-identification, optional combined upload, two-board
